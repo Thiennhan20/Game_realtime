@@ -53,6 +53,8 @@ export function GuessTurnBar({
   const inactivitySeconds = Math.max(0, Math.floor((currentTime - lastOpponentActivityAt) / 1000));
   const isOpponentActive = inactivitySeconds < 60;
   const isTyping = opponentTypingCount > 0;
+  const hasAnyDigit = currentGuessInput.length > 0;
+  const isGuessComplete = currentGuessInput.length === 4;
 
   // Dynamic status text for waiting player
   let statusText = '';
@@ -99,60 +101,84 @@ export function GuessTurnBar({
                 {locale === 'vi' ? 'LƯỢT ĐOÁN CỦA BẠN' : 'YOUR GUESS TURN'}
               </span>
               <span className="text-[10px] text-slate-400 font-mono hidden sm:inline-block">
-                • {locale === 'vi' ? 'Gõ 0-9 hoặc bấm nút' : 'Type 0-9 or click'}
+                • {hasAnyDigit
+                  ? (locale === 'vi' ? 'Bấm ô số để sửa hoặc gửi' : 'Click slots to edit or submit')
+                  : (locale === 'vi' ? 'Bấm ô số để chọn' : 'Click slots to pick')}
               </span>
             </div>
           </div>
 
-          {/* Right: Keypad Trigger with restored Guidance Callout */}
+          {/* Right: 4-Digit Slot Button (Primary Trigger) & Deduction Notepad */}
           {!isNumberPadOpen ? (
-            <div className="relative shrink-0 flex items-center gap-2.5">
-              {/* Interactive PIN slot preview - clicking opens keypad */}
-              <button
-                type="button"
-                onClick={onOpenNumberPad}
-                title={locale === 'vi' ? 'Bấm để mở bàn phím' : 'Click to open keypad'}
-                className="hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#121622] hover:bg-[#181d2c] border border-white/[0.08] hover:border-violet-500/30 transition cursor-pointer"
-              >
-                {[0, 1, 2, 3].map((idx) => {
-                  const digit = currentGuessInput[idx];
-                  return (
-                    <span
-                      key={idx}
-                      className={`w-6 h-7 rounded flex items-center justify-center font-mono text-xs font-bold border ${
-                        digit
-                          ? 'bg-violet-500/20 border-violet-400/50 text-white'
-                          : 'bg-[#090a0f] border-white/[0.06] text-slate-600'
-                      }`}
-                    >
-                      {digit || '·'}
-                    </span>
-                  );
-                })}
-              </button>
-
-              {/* Main Guess Button with restored Instruction Callout */}
+            <div className="relative shrink-0 flex items-center gap-2 sm:gap-2.5">
+              {/* Primary 4-Slot Guess Button with Guidance Callout */}
               <div className="relative">
-                {/* Guidance Callout with downward pointer & active bounce */}
-                <div
-                  aria-hidden="true"
-                  className="absolute bottom-full right-0 mb-2 z-20 pointer-events-none select-none flex flex-col items-end"
-                >
-                  <div className="bg-[#121622] border border-violet-500/50 text-violet-200 text-[10px] font-mono font-bold px-2.5 py-1 rounded-md shadow-lg shadow-black/60 whitespace-nowrap flex items-center gap-1.5 animate-bounce">
-                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-ping" />
-                    <span>
-                      {locale === 'vi' ? 'Bấm vào để chọn số đoán' : 'Click to select guess'}
-                    </span>
+                {!hasAnyDigit && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute bottom-full right-0 sm:left-1/2 sm:-translate-x-1/2 sm:right-auto mb-2 z-20 pointer-events-none select-none flex flex-col items-end sm:items-center"
+                  >
+                    <div className="bg-[#121622] border border-violet-500/50 text-violet-200 text-[10px] font-mono font-bold px-2.5 py-1 rounded-md shadow-lg shadow-black/60 whitespace-nowrap flex items-center gap-1.5 animate-bounce">
+                      <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-ping" />
+                      <span>
+                        {locale === 'vi' ? 'Bấm vào để chọn số đoán' : 'Click to select guess'}
+                      </span>
+                    </div>
+                    <div className="w-0 h-0 border-x-[5px] border-x-transparent border-t-[5px] border-t-violet-500/40 mr-8 sm:mr-0 -mt-[1px]" />
                   </div>
-                  <div className="w-0 h-0 border-x-[5px] border-x-transparent border-t-[5px] border-t-violet-500/40 mr-4 -mt-[1px]" />
-                </div>
+                )}
 
                 <button
+                  type="button"
                   onClick={onOpenNumberPad}
-                  className="px-4 py-2 sm:px-5 sm:py-2.5 bg-violet-600 hover:bg-violet-500 active:bg-violet-700 active:translate-y-0.5 text-white text-xs sm:text-sm font-mono font-bold rounded-lg border border-violet-400/60 shadow-[0_0_20px_rgba(139,92,246,0.55)] animate-pulse transition cursor-pointer flex items-center gap-2 shrink-0 ring-2 ring-violet-400/40"
+                  aria-label={
+                    hasAnyDigit
+                      ? (locale === 'vi'
+                          ? `Số đang chọn ${currentGuessInput}, bấm để sửa hoặc gửi`
+                          : `Selected guess ${currentGuessInput}, click to edit or submit`)
+                      : (locale === 'vi' ? 'Bấm vào để chọn số đoán' : 'Click to select guess')
+                  }
+                  title={
+                    hasAnyDigit
+                      ? (locale === 'vi' ? 'Bấm để chỉnh sửa hoặc gửi dự đoán' : 'Click to edit or submit guess')
+                      : (locale === 'vi' ? 'Bấm vào để chọn số đoán' : 'Click to select guess')
+                  }
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border transition-all duration-150 cursor-pointer active:translate-y-0.5 shrink-0 ${
+                    isGuessComplete
+                      ? 'bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-400/75 shadow-[0_0_20px_rgba(16,185,129,0.45)] ring-2 ring-emerald-400/35'
+                      : hasAnyDigit
+                        ? 'bg-violet-600/25 hover:bg-violet-600/35 border-violet-400/75 shadow-[0_0_20px_rgba(139,92,246,0.5)] ring-2 ring-violet-400/40'
+                        : 'bg-violet-600/20 hover:bg-violet-600/30 border-violet-400/65 shadow-[0_0_20px_rgba(139,92,246,0.5)] ring-2 ring-violet-400/40 animate-pulse'
+                  }`}
                 >
-                  <Keyboard size={15} className="text-violet-200 animate-pulse" />
-                  <span>{locale === 'vi' ? 'Đoán số' : 'Guess'}</span>
+                  <Keyboard
+                    size={15}
+                    className={`shrink-0 ${
+                      isGuessComplete ? 'text-emerald-300' : 'text-violet-300'
+                    }`}
+                  />
+                  <div className="flex items-center gap-1 sm:gap-1.5">
+                    {[0, 1, 2, 3].map((idx) => {
+                      const digit = currentGuessInput[idx];
+                      const isNextSlot = !digit && idx === currentGuessInput.length;
+                      return (
+                        <span
+                          key={idx}
+                          className={`w-6 h-7 sm:w-8 sm:h-9 rounded-lg flex items-center justify-center font-mono text-sm sm:text-base font-black border transition-all ${
+                            digit
+                              ? isGuessComplete
+                                ? 'bg-emerald-500 border-emerald-200/80 text-white shadow-[0_0_10px_rgba(16,185,129,0.55)]'
+                                : 'bg-violet-600 border-violet-300/80 text-white shadow-[0_0_10px_rgba(139,92,246,0.55)]'
+                              : isNextSlot
+                                ? 'bg-[#0d1017] border-violet-400/75 text-violet-300'
+                                : 'bg-[#090a0f]/90 border-white/[0.12] text-slate-500'
+                          }`}
+                        >
+                          {digit || '·'}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </button>
               </div>
 

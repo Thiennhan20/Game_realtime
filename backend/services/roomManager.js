@@ -625,6 +625,7 @@ function prepareRestoredRoomForReconnect(room, io) {
       return;
     }
 
+    const resetAt = Date.now();
     currentRoom.players = connectedPlayers;
     currentRoom.state = 'WAITING_FOR_PLAYERS';
     currentRoom.guesses = [];
@@ -640,6 +641,12 @@ function prepareRestoredRoomForReconnect(room, io) {
     currentRoom.xpSettlement = null;
     currentRoom.saved = false;
     currentRoom.resultFinalized = false;
+    currentRoom.roundNumber = 1;
+    currentRoom.createdAt = resetAt;
+    currentRoom.lastActivityAt = resetAt;
+    currentRoom.hostLastActiveAt = resetAt;
+    currentRoom.settingSecretStartedAt = null;
+    currentRoom.rpsStartedAt = null;
     connectedPlayers.forEach(player => {
       player.secretNumber = null;
       player.rpsChoice = null;

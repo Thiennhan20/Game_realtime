@@ -212,23 +212,50 @@ export function useGameController() {
   const [opponentIsVisible, setOpponentIsVisible] = useState(true);
   const [turnStartTime, setTurnStartTime] = useState(() => Date.now());
 
-  const [deductionMap, setDeductionMap] = useState<DeductionMap>(INITIAL_DEDUCTION_MAP);
+  const [deductionEntry, setDeductionEntry] = useState<{
+    scopeKey: string;
+    map: DeductionMap;
+  }>({
+    scopeKey: '',
+    map: INITIAL_DEDUCTION_MAP,
+  });
   const [isAutoEliminate, setIsAutoEliminate] = useState(true);
 
-  const handleToggleDeductionDigit = useCallback((digit: number) => {
-    setDeductionMap((prev) => {
-      const current = prev[digit] || 'neutral';
-      let next: DigitDeductionState = 'neutral';
-      if (current === 'neutral') next = 'eliminated';
-      else if (current === 'eliminated') next = 'confirmed';
-      else next = 'neutral';
-      return { ...prev, [digit]: next };
-    });
-  }, []);
+  const activeDeductionScopeKey =
+    room && room.state !== 'WAITING_FOR_PLAYERS'
+      ? `${room.roomId}:${room.matchId ?? ''}:${room.roundNumber ?? 0}`
+      : '';
+
+  const deductionMap = useMemo(
+    () =>
+      deductionEntry.scopeKey === activeDeductionScopeKey
+        ? deductionEntry.map
+        : INITIAL_DEDUCTION_MAP,
+    [deductionEntry, activeDeductionScopeKey],
+  );
+
+  const handleToggleDeductionDigit = useCallback(
+    (digit: number) => {
+      setDeductionEntry((prev) => {
+        const baseMap =
+          prev.scopeKey === activeDeductionScopeKey ? prev.map : INITIAL_DEDUCTION_MAP;
+        const current = baseMap[digit] || 'neutral';
+        let next: DigitDeductionState = 'neutral';
+        if (current === 'neutral') next = 'eliminated';
+        else if (current === 'eliminated') next = 'confirmed';
+        else next = 'neutral';
+        return {
+          scopeKey: activeDeductionScopeKey,
+          map: { ...baseMap, [digit]: next },
+        };
+      });
+    },
+    [activeDeductionScopeKey],
+  );
 
   const handleResetDeductions = useCallback(() => {
-    setDeductionMap(INITIAL_DEDUCTION_MAP);
-  }, []);
+    setDeductionEntry({ scopeKey: activeDeductionScopeKey, map: INITIAL_DEDUCTION_MAP });
+  }, [activeDeductionScopeKey]);
 
   const handleToggleAutoEliminate = useCallback(() => {
     setIsAutoEliminate((prev) => !prev);
@@ -468,9 +495,11 @@ export function useGameController() {
     );
     if (zeroZeroGuesses.length === 0) return;
 
-    setDeductionMap((prev) => {
-      let hasChange = false;
-      const next = { ...prev };
+    setDeductionEntry((prev) => {
+      const baseMap =
+        prev.scopeKey === activeDeductionScopeKey ? prev.map : INITIAL_DEDUCTION_MAP;
+      let hasChange = prev.scopeKey !== activeDeductionScopeKey;
+      const next = { ...baseMap };
       zeroZeroGuesses.forEach((g) => {
         for (const ch of g.guess) {
           const d = Number(ch);
@@ -480,9 +509,9 @@ export function useGameController() {
           }
         }
       });
-      return hasChange ? next : prev;
+      return hasChange ? { scopeKey: activeDeductionScopeKey, map: next } : prev;
     });
-  }, [room?.guesses, room?.state, room?.players, user?.id, isAutoEliminate]);
+  }, [room, user?.id, isAutoEliminate, activeDeductionScopeKey]);
 
   // --- Fast REST Pre-fetch for Instant Room List Display ---
   useEffect(() => {
@@ -522,6 +551,7 @@ export function useGameController() {
           window.clearInterval(timer);
           setIsReconnecting(false);
           setRoom(null);
+          setDeductionEntry({ scopeKey: '', map: INITIAL_DEDUCTION_MAP });
           setErrorMsg(
             localeRef.current === 'vi'
               ? 'Mất kết nối quá 120 giây, đã trở về sảnh chính.'
@@ -563,6 +593,58 @@ export function useGameController() {
 
     const translate = () => createTranslator(localeRef.current);
 
+    const resetRoomUiState = (nextRoom: Room | null, { clearError = true } = {}) => {
+      if (nextRoom) {
+        setRoom(nextRoom);
+      }
+      setOpponentSecretSet(false);
+      setOpponentRpsSubmitted(false);
+      setOpponentWantsPlayAgain(false);
+      setIsRequestingPlayAgain(false);
+      setSecretInput('');
+      setGuessInput('');
+      setSecretReveal(null);
+      setMatchStats(null);
+      setMatchXpResult(null);
+      setNewlyUnlockedAchievements([]);
+      setShowMatchModal(false);
+      setShowGuessHistoryModal(false);
+      setShowNumPad(false);
+      setRpsClash(null);
+      setOpponentTypingCount(0);
+      setLastOpponentActivityAt(Date.now());
+      setOpponentTempDisconnected(null);
+      setDeductionEntry({ scopeKey: '', map: INITIAL_DEDUCTION_MAP });
+      if (clearError) {
+        setErrorMsg(null);
+      }
+      if (typeof window !== 'undefined' && nextRoom?.roomId) {
+        try {
+          localStorage.removeItem(`secret:${nextRoom.roomId}`);
+        } catch {
+          // Ignore storage error
+        }
+      }
+    };
+
+    const clearToLobbyUiState = () => {
+      stopTitleFlashRef.current();
+      setRoom(null);
+      setChatMessages([]);
+      setMatchStats(null);
+      setMatchXpResult(null);
+      setNewlyUnlockedAchievements([]);
+      setShowMatchModal(false);
+      setShowGuessHistoryModal(false);
+      setShowNumPad(false);
+      setRpsClash(null);
+      setOpponentTypingCount(0);
+      setOpponentTempDisconnected(null);
+      setIsRequestingPlayAgain(false);
+      setFloatingEmotes([]);
+      setDeductionEntry({ scopeKey: '', map: INITIAL_DEDUCTION_MAP });
+    };
+
     const connectionTimer = setTimeout(() => {
       if (socketRef.current && !socketRef.current.connected) {
         setIsReconnecting(true);
@@ -598,6 +680,7 @@ export function useGameController() {
         setOpponentTempDisconnected(opp?.disconnectedAt ? opp.username : null);
       } else {
         setRoom(null);
+        setDeductionEntry({ scopeKey: '', map: INITIAL_DEDUCTION_MAP });
       }
       setIsQuickMatching(false);
       setQuickMatchElapsedSeconds(0);
@@ -654,13 +737,10 @@ export function useGameController() {
       setIsQuickMatching(false);
       setQuickMatchElapsedSeconds(0);
       setQuickMatchFoundRoom(null);
-      setRoom(createdRoom);
       setIsSpectator(false);
       setSpectatorCount(0);
       setChatMessages([]);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setErrorMsg(null);
+      resetRoomUiState(createdRoom);
     });
 
     socket.on(
@@ -672,19 +752,7 @@ export function useGameController() {
           roomId: data.roomId,
           hostName: data.hostName || 'Player',
         });
-        setErrorMsg(null);
-        setOpponentSecretSet(false);
-        setOpponentRpsSubmitted(false);
-        setOpponentWantsPlayAgain(false);
-        setIsRequestingPlayAgain(false);
-        setSecretInput('');
-        setGuessInput('');
-        setSecretReveal(null);
-        setMatchStats(null);
-        setMatchXpResult(null);
-        setShowMatchModal(false);
-        setShowGuessHistoryModal(false);
-        setOpponentTempDisconnected(null);
+        resetRoomUiState(null);
         sound.playOpponentJoined();
         triggerHaptic([50, 30, 60]);
         window.setTimeout(() => {
@@ -703,22 +771,9 @@ export function useGameController() {
       setIsQuickMatching(false);
       setQuickMatchElapsedSeconds(0);
       setQuickMatchFoundRoom(null);
-      setRoom(startRoom);
       setIsSpectator(false);
       setSpectatorCount(0);
-      setOpponentSecretSet(false);
-      setOpponentRpsSubmitted(false);
-      setOpponentWantsPlayAgain(false);
-      setIsRequestingPlayAgain(false);
-      setSecretInput('');
-      setGuessInput('');
-      setSecretReveal(null);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
-      setOpponentTempDisconnected(null);
-      setDeductionMap(INITIAL_DEDUCTION_MAP);
+      resetRoomUiState(startRoom);
       sound.playOpponentJoined();
       triggerHaptic([50]);
       if (typeof document !== 'undefined' && (document.hidden || !document.hasFocus())) {
@@ -1163,58 +1218,18 @@ export function useGameController() {
     });
 
     socket.on('GAME_RESET', (resetRoom: Room) => {
-      setRoom(resetRoom);
-      setOpponentSecretSet(false);
-      setOpponentRpsSubmitted(false);
-      setOpponentWantsPlayAgain(false);
-      setIsRequestingPlayAgain(false);
-      setSecretInput('');
-      setGuessInput('');
-      setSecretReveal(null);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
-      setOpponentTempDisconnected(null);
-      setErrorMsg(null);
+      resetRoomUiState(resetRoom);
       sound.playBattleStart();
       triggerHaptic([50]);
     });
 
     socket.on('ROOM_RESET_TO_WAITING', (resetRoom: Room) => {
-      setRoom(resetRoom);
-      setOpponentSecretSet(false);
-      setOpponentRpsSubmitted(false);
-      setOpponentWantsPlayAgain(false);
-      setIsRequestingPlayAgain(false);
-      setSecretInput('');
-      setGuessInput('');
-      setSecretReveal(null);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
-      setOpponentTempDisconnected(null);
-      setErrorMsg(null);
+      resetRoomUiState(resetRoom);
       sound.playClick();
     });
 
     socket.on('OPPONENT_FORFEITED', (data: { username: string; roomState: Room }) => {
-      if (data?.roomState) {
-        setRoom(data.roomState);
-      }
-      setOpponentSecretSet(false);
-      setOpponentRpsSubmitted(false);
-      setOpponentWantsPlayAgain(false);
-      setIsRequestingPlayAgain(false);
-      setSecretInput('');
-      setGuessInput('');
-      setSecretReveal(null);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
-      setOpponentTempDisconnected(null);
+      resetRoomUiState(data?.roomState || null, { clearError: false });
       sound.playVictory();
       triggerHaptic([100, 50, 100]);
       const opponentName = data?.username || translate()('enemy');
@@ -1223,41 +1238,18 @@ export function useGameController() {
     });
 
     socket.on('PLAYER_DISCONNECTED', (data: { username: string; roomState: Room }) => {
-      setRoom(data.roomState);
+      resetRoomUiState(data.roomState, { clearError: false });
       setErrorMsg(translate()('opponentLeft').replace('{username}', data.username));
-      setSecretReveal(null);
-      setOpponentWantsPlayAgain(false);
-      setIsRequestingPlayAgain(false);
-      setOpponentTempDisconnected(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
       setTimeout(() => setErrorMsg(null), 5000);
     });
 
     socket.on('ROOM_LEFT', () => {
-      stopTitleFlashRef.current();
-      setRoom(null);
-      setChatMessages([]);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
-      setOpponentTempDisconnected(null);
-      setIsRequestingPlayAgain(false);
+      clearToLobbyUiState();
       socket.emit('GET_LOBBY_ROOMS');
     });
 
     socket.on('ROOM_CLOSED_INACTIVITY', (data: { roomId?: string; reason?: string; message?: string }) => {
-      stopTitleFlashRef.current();
-      setRoom(null);
-      setChatMessages([]);
-      setMatchStats(null);
-      setMatchXpResult(null);
-      setShowMatchModal(false);
-      setShowGuessHistoryModal(false);
-      setOpponentTempDisconnected(null);
-      setIsRequestingPlayAgain(false);
-      setFloatingEmotes([]);
+      clearToLobbyUiState();
       sound.playLeaveRoom();
       triggerHaptic([30, 40, 30]);
       const rawMsg = data?.message || 'Room closed due to 5 minutes of inactivity.';
@@ -1851,7 +1843,7 @@ export function useGameController() {
 
   const handleLeaveSpectator = () => {
     stopTitleFlash();
-    setDeductionMap(INITIAL_DEDUCTION_MAP);
+    setDeductionEntry({ scopeKey: '', map: INITIAL_DEDUCTION_MAP });
     if (room) {
       socketRef.current?.emit('LEAVE_SPECTATOR', room.roomId);
     }
@@ -1863,7 +1855,7 @@ export function useGameController() {
 
   const handleLeaveRoom = () => {
     stopTitleFlash();
-    setDeductionMap(INITIAL_DEDUCTION_MAP);
+    setDeductionEntry({ scopeKey: '', map: INITIAL_DEDUCTION_MAP });
     if (isSpectator) {
       handleLeaveSpectator();
       return;

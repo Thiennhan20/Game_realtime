@@ -179,7 +179,7 @@ export default function GameClient() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090a0f] text-white font-sans flex flex-col max-w-full overflow-y-auto no-scrollbar">
+    <div className="min-h-screen bg-[#090a0f] text-white font-sans flex flex-col max-w-full overflow-x-hidden overflow-y-auto no-scrollbar">
       {!game.room && (
         <GameHeader
           user={user}

@@ -82,23 +82,21 @@ export function DailyChallengeModal({
       setChallengeData(data);
       setTimerSeconds(data.durationSeconds || 0);
 
-      // Initialize deduction notepad auto-elimination based on previous guesses
+      // Reset and initialize deduction notepad auto-elimination based on today's guesses
+      const initialDeductions: DeductionMap = {};
       if (data.guesses && data.guesses.length > 0) {
-        setDeductionMap((prev) => {
-          const next = { ...prev };
-          data.guesses.forEach((g) => {
-            if (g.correctPosition === 0 && g.correctNumbers === 0) {
-              for (const char of g.guess) {
-                const digit = Number.parseInt(char, 10);
-                if (!Number.isNaN(digit)) {
-                  next[digit] = 'eliminated';
-                }
+        data.guesses.forEach((g) => {
+          if (g.correctPosition === 0 && g.correctNumbers === 0) {
+            for (const char of g.guess) {
+              const digit = Number.parseInt(char, 10);
+              if (!Number.isNaN(digit)) {
+                initialDeductions[digit] = 'eliminated';
               }
             }
-          });
-          return next;
+          }
         });
       }
+      setDeductionMap(initialDeductions);
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'Error loading challenge');
     } finally {

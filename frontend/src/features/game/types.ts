@@ -122,6 +122,8 @@ export interface MatchStats {
 
 export interface Room {
   roomId: string;
+  matchId?: string | null;
+  roundNumber?: number;
   players: Player[];
   spectators?: Array<{ userId: string; username: string; avatar?: string }>;
   state: RoomState;

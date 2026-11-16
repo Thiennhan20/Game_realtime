@@ -99,6 +99,41 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
     }
   }
 
+  /**
+   * Reset per-match room fields and inactivity/phase timestamps when entering a new phase.
+   */
+  function resetRoomMatchState(room, {
+    state,
+    matchId = null,
+    roundNumber = 1,
+    settingSecretStartedAt = null,
+    now = Date.now(),
+    updateCreatedAt = false
+  }) {
+    room.state = state;
+    room.guesses = [];
+    room.rpsWinnerIndex = -1;
+    room.activeTurnIndex = -1;
+    room.winnerIndex = -1;
+    room.startedAt = null;
+    room.finishedAt = null;
+    room.endReason = null;
+    room.forfeitReason = null;
+    room.forfeitedPlayerId = null;
+    room.xpSettlement = null;
+    room.resultFinalized = false;
+    room.saved = false;
+    room.matchId = matchId;
+    room.roundNumber = roundNumber;
+    room.rpsStartedAt = null;
+    room.settingSecretStartedAt = settingSecretStartedAt;
+    room.lastActivityAt = now;
+    room.hostLastActiveAt = now;
+    if (updateCreatedAt) {
+      room.createdAt = now;
+    }
+  }
+
   function returnRoomSocketsToLobby(roomId) {
     const roomSocketSet = io.sockets.adapter.rooms.get(roomId);
     if (!roomSocketSet) return;
@@ -136,25 +171,13 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
       return null;
     }
 
-    room.state = 'WAITING_FOR_PLAYERS';
-    room.guesses = [];
-    room.rpsWinnerIndex = -1;
-    room.activeTurnIndex = -1;
-    room.winnerIndex = -1;
-    room.startedAt = null;
-    room.finishedAt = null;
-    room.saved = false;
-    room.matchId = null;
-    room.endReason = null;
-    room.forfeitReason = null;
-    room.forfeitedPlayerId = null;
-    room.xpSettlement = null;
-    room.resultFinalized = false;
-    room.roundNumber = 1;
-    room.createdAt = Date.now();
-    room.lastActivityAt = Date.now();
-    room.hostLastActiveAt = Date.now();
-    room.settingSecretStartedAt = null;
+    resetRoomMatchState(room, {
+      state: 'WAITING_FOR_PLAYERS',
+      matchId: null,
+      roundNumber: 1,
+      settingSecretStartedAt: null,
+      updateCreatedAt: true
+    });
 
     (room.players || []).forEach(p => {
       p.secretNumber = null;
@@ -162,6 +185,7 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
       p.ready = false;
       p.disconnectedAt = null;
       p.hasLeft = false;
+      delete p.isAutoPick;
     });
 
     syncRoomToRedis(room.roomId, room);
@@ -480,18 +504,15 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
       socket.leave('lobby');
       socket.join(roomId);
       socket.currentRoomId = roomId;
-      targetRoom.state = 'SETTING_SECRET';
-      targetRoom.roundNumber = 1;
-      targetRoom.createdAt = Date.now();
-      targetRoom.startedAt = null;
-      targetRoom.finishedAt = null;
-      targetRoom.endReason = null;
-      targetRoom.forfeitReason = null;
-      targetRoom.forfeitedPlayerId = null;
-      targetRoom.xpSettlement = null;
-      targetRoom.resultFinalized = false;
-      targetRoom.matchId = `pvp-${roomId}-${Date.now()}`;
-      targetRoom.saved = false;
+      const matchStartAt = Date.now();
+      resetRoomMatchState(targetRoom, {
+        state: 'SETTING_SECRET',
+        matchId: `pvp-${roomId}-${matchStartAt}`,
+        roundNumber: 1,
+        settingSecretStartedAt: matchStartAt,
+        now: matchStartAt,
+        updateCreatedAt: true
+      });
       syncRoomToRedis(roomId, targetRoom);
 
       socket.emit('QUICK_MATCH_FOUND', {
@@ -643,20 +664,15 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
       socket.leave('lobby');
       socket.join(roomId);
       socket.currentRoomId = roomId;
-      room.state = 'SETTING_SECRET';
-      room.settingSecretStartedAt = Date.now();
-      room.lastActivityAt = Date.now();
-      room.roundNumber = 1;
-      room.createdAt = Date.now();
-      room.startedAt = null;
-      room.finishedAt = null;
-      room.endReason = null;
-      room.forfeitReason = null;
-      room.forfeitedPlayerId = null;
-      room.xpSettlement = null;
-      room.resultFinalized = false;
-      room.matchId = `pvp-${roomId}-${Date.now()}`;
-      room.saved = false;
+      const matchStartAt = Date.now();
+      resetRoomMatchState(room, {
+        state: 'SETTING_SECRET',
+        matchId: `pvp-${roomId}-${matchStartAt}`,
+        roundNumber: 1,
+        settingSecretStartedAt: matchStartAt,
+        now: matchStartAt,
+        updateCreatedAt: true
+      });
       syncRoomToRedis(roomId, room);
 
       io.to(roomId).emit('GAME_START', room);
@@ -1005,15 +1021,14 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
       player.ready = true;
 
       if (room.isAiRoom) {
-        room.state = 'SETTING_SECRET';
-        room.guesses = [];
-        room.rpsWinnerIndex = -1;
-        room.activeTurnIndex = -1;
-        room.winnerIndex = -1;
-        room.startedAt = null;
-        room.finishedAt = null;
-        room.saved = false;
-        room.roundNumber = (room.roundNumber || 1) + 1;
+        const rematchStartAt = Date.now();
+        resetRoomMatchState(room, {
+          state: 'SETTING_SECRET',
+          matchId: null,
+          roundNumber: (room.roundNumber || 1) + 1,
+          settingSecretStartedAt: rematchStartAt,
+          now: rematchStartAt
+        });
 
         const aiSecret = generate4DigitCode();
         room.players[1].secretNumber = encryptSecret(aiSecret);
@@ -1023,6 +1038,7 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
         room.players[0].secretNumber = null;
         room.players[0].ready = false;
         room.players[0].rpsChoice = null;
+        delete room.players[0].isAutoPick;
 
         syncRoomToRedis(roomId, room);
         io.to(roomId).emit('GAME_RESET', room);
@@ -1045,26 +1061,20 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
 
       const allWantRematch = room.players.every(p => p.ready);
       if (allWantRematch) {
-        room.state = 'SETTING_SECRET';
-        room.guesses = [];
-        room.rpsWinnerIndex = -1;
-        room.activeTurnIndex = -1;
-        room.winnerIndex = -1;
-        room.startedAt = null;
-        room.finishedAt = null;
-        room.saved = false;
-        room.matchId = `pvp-${roomId}-${Date.now()}`;
-        room.endReason = null;
-        room.forfeitReason = null;
-        room.forfeitedPlayerId = null;
-        room.xpSettlement = null;
-        room.resultFinalized = false;
-        room.roundNumber = (room.roundNumber || 1) + 1;
+        const rematchStartAt = Date.now();
+        resetRoomMatchState(room, {
+          state: 'SETTING_SECRET',
+          matchId: `pvp-${roomId}-${rematchStartAt}`,
+          roundNumber: (room.roundNumber || 1) + 1,
+          settingSecretStartedAt: rematchStartAt,
+          now: rematchStartAt
+        });
 
         room.players.forEach(p => {
           p.secretNumber = null;
           p.rpsChoice = null;
           p.ready = false;
+          delete p.isAutoPick;
         });
 
         syncRoomToRedis(roomId, room);
@@ -1563,23 +1573,20 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
               deleteRoomFromRedis(roomId);
               console.log(`[Game] Room ${roomId} deleted (disconnect timeout, empty).`);
             } else {
-              currentRoom.state = 'WAITING_FOR_PLAYERS';
-              currentRoom.guesses = [];
-              currentRoom.matchId = null;
-              currentRoom.winnerIndex = -1;
-              currentRoom.finishedAt = null;
-              currentRoom.endReason = null;
-              currentRoom.forfeitReason = null;
-              currentRoom.forfeitedPlayerId = null;
-              currentRoom.xpSettlement = null;
-              currentRoom.resultFinalized = false;
-              currentRoom.saved = false;
+              resetRoomMatchState(currentRoom, {
+                state: 'WAITING_FOR_PLAYERS',
+                matchId: null,
+                roundNumber: 1,
+                settingSecretStartedAt: null,
+                updateCreatedAt: true
+              });
               currentRoom.players.forEach(remainingPlayer => {
                 remainingPlayer.secretNumber = null;
                 remainingPlayer.rpsChoice = null;
                 remainingPlayer.ready = false;
                 remainingPlayer.disconnectedAt = null;
                 remainingPlayer.hasLeft = false;
+                delete remainingPlayer.isAutoPick;
               });
               syncRoomToRedis(roomId, currentRoom);
               io.to(roomId).emit('PLAYER_DISCONNECTED', {
@@ -1748,6 +1755,11 @@ function setupSocket(io, roomManager, getIsProgressionReady) {
   if (typeof inactivityInterval.unref === 'function') {
     inactivityInterval.unref();
   }
+
+  return {
+    sweepInactiveRooms,
+    stopWatchdog: () => clearInterval(inactivityInterval)
+  };
 }
 
 module.exports = {

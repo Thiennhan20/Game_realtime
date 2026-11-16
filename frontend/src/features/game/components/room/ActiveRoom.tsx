@@ -160,7 +160,12 @@ export function ActiveRoom({
     room.state === 'WAITING_FOR_PLAYERS' ? null : (opponent || room.players[1] || null);
   const isMyTurn = !isSpectator && room.activeTurnIndex === myPlayerIndex;
   const isWinner = !isSpectator && room.winnerIndex === myPlayerIndex;
-  const [isDeductionOpen, setIsDeductionOpen] = useState(false);
+  const activePlayingKey =
+    room.state === 'PLAYING'
+      ? `${room.roomId}:${room.matchId ?? ''}:${room.roundNumber ?? 0}`
+      : null;
+  const [deductionOpenForKey, setDeductionOpenForKey] = useState<string | null>(null);
+  const isDeductionOpen = Boolean(activePlayingKey && deductionOpenForKey === activePlayingKey);
   const hasDeductionMarked = deductionMap
     ? Object.values(deductionMap).some((s) => s !== 'neutral')
     : false;
@@ -304,7 +309,7 @@ export function ActiveRoom({
               onToggleAutoEliminate && (
                 <DeductionModal
                   isOpen={isDeductionOpen}
-                  onClose={() => setIsDeductionOpen(false)}
+                  onClose={() => setDeductionOpenForKey(null)}
                   deductionMap={deductionMap}
                   onToggleDigit={onToggleDeductionDigit}
                   onReset={onResetDeductions}
@@ -329,7 +334,11 @@ export function ActiveRoom({
               turnStartTime={turnStartTime}
               isDeductionOpen={isDeductionOpen}
               hasDeductionMarked={hasDeductionMarked}
-              onToggleDeduction={() => setIsDeductionOpen((prev) => !prev)}
+              onToggleDeduction={() =>
+                setDeductionOpenForKey((prev) =>
+                  activePlayingKey && prev === activePlayingKey ? null : activePlayingKey,
+                )
+              }
               locale={locale}
               t={t}
               onOpenNumberPad={() => onShowNumberPadChange(true)}
