@@ -90,7 +90,7 @@ export function QuickLoginModal({
                     {locale === 'vi' ? 'Đăng Nhập Đấu Trường' : 'Arena Login'}
                   </h3>
                   <p className="text-[11px] text-slate-400 font-mono">
-                    {locale === 'vi' ? 'Tài khoản MovieSaw & Đấu Trường' : 'MovieSaw & Arena Account'}
+                    {locale === 'vi' ? 'Tài khoản ENTN & Đấu Trường' : 'ENTN & Arena Account'}
                   </p>
                 </div>
               </div>

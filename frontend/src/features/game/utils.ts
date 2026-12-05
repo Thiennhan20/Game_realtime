@@ -55,8 +55,88 @@ export function calculateLevelProgress(totalXp: number) {
   };
 }
 
+const DEFAULT_MAIN_SITE_ORIGIN = 'https://entn.win';
+const MAIN_SITE_ORIGIN_STORAGE_KEY = 'game_main_site_origin';
+const KNOWN_MAIN_SITE_ORIGINS = new Set([
+  'https://entn.win',
+  'https://www.entn.win',
+  'https://moviesaw.vercel.app',
+  'https://enterntn.duckdns.org',
+  'https://www.enterntn.duckdns.org',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+]);
+
+function extractKnownMainSiteOrigin(rawUrl: string | undefined | null): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (KNOWN_MAIN_SITE_ORIGINS.has(parsed.origin)) {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore malformed referrer or ancestor origin
+  }
+  return null;
+}
+
+/**
+ * Resolve the parent movie-site origin for top-level navigation (e.g. register/home).
+ * Preserves the active host when embedded on entn.win or legacy domains, defaulting to entn.win.
+ */
+export function resolveMainSiteOrigin(): string {
+  const configuredOrigin = process.env.NEXT_PUBLIC_MAIN_SITE_URL?.trim().replace(/\/+$/, '');
+  if (configuredOrigin) {
+    return configuredOrigin;
+  }
+
+  if (isLocalHost()) {
+    const localHost =
+      typeof window !== 'undefined' && window.location.hostname === '127.0.0.1'
+        ? '127.0.0.1'
+        : 'localhost';
+    return `http://${localHost}:3000`;
+  }
+
+  if (typeof window !== 'undefined') {
+    const isEmbeddedFrame = window.parent !== window;
+    if (isEmbeddedFrame) {
+      const ancestors = window.location.ancestorOrigins;
+      if (ancestors && ancestors.length > 0) {
+        for (let i = 0; i < ancestors.length; i += 1) {
+          const matched = extractKnownMainSiteOrigin(ancestors[i]);
+          if (matched) {
+            try {
+              sessionStorage.setItem(MAIN_SITE_ORIGIN_STORAGE_KEY, matched);
+            } catch {}
+            return matched;
+          }
+        }
+      }
+
+      if (typeof document !== 'undefined' && document.referrer) {
+        const matched = extractKnownMainSiteOrigin(document.referrer);
+        if (matched) {
+          try {
+            sessionStorage.setItem(MAIN_SITE_ORIGIN_STORAGE_KEY, matched);
+          } catch {}
+          return matched;
+        }
+      }
+
+      try {
+        const cachedOrigin = sessionStorage.getItem(MAIN_SITE_ORIGIN_STORAGE_KEY);
+        const matched = extractKnownMainSiteOrigin(cachedOrigin);
+        if (matched) return matched;
+      } catch {}
+    }
+  }
+
+  return DEFAULT_MAIN_SITE_ORIGIN;
+}
+
 export function getMainSiteUrl(path = '', locale?: Locale) {
-  const baseUrl = isLocalHost() ? 'http://localhost:3000' : 'https://moviesaw.vercel.app';
+  const baseUrl = resolveMainSiteOrigin();
   const url = `${baseUrl}${path}`;
 
   let activeLocale = locale;

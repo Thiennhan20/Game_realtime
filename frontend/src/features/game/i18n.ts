@@ -158,7 +158,7 @@ export const translations = {
     achievements: 'Achievements',
     backHome: 'Back to main site',
     continueWithMovieAccount: 'Continue with Movie Account ({name})',
-    parentMovieAccountActive: 'Active on MovieSaw',
+    parentMovieAccountActive: 'Active on ENTN',
     orUseDifferentAccount: 'OR USE ANOTHER GAME ACCOUNT',
     emailOrUsername: 'Email or Username',
     emailPlaceholder: 'Enter your email or username',

@@ -11,6 +11,7 @@ const User = require('./models/User');
 const DailyChallenge = require('./models/DailyChallenge');
 const DailySubmission = require('./models/DailySubmission');
 const roomManager = require('./services/roomManager');
+const { socketCorsOptions } = require('./config/cors');
 const { setupSocket } = require('./socket/socketHandler');
 const { createHealthRouter } = require('./routes/health');
 const { createApiRouter } = require('./routes/api');
@@ -21,22 +22,7 @@ app.use(express.json());
 
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: {
-    origin: [
-      "http://localhost:3002",
-      "http://localhost:3000",
-      "https://p01--game-app--znbny2j8c2gp.code.run",
-      "https://p01--game-app--znbny2j8c2gp.code.run/",
-      "https://moviesaw.vercel.app",
-      "https://moviesaw.vercel.app/",
-      "https://www.enterntn.duckdns.org",
-      "https://www.enterntn.duckdns.org/",
-      "https://enterntn.duckdns.org",
-      "https://enterntn.duckdns.org/"
-    ],
-    methods: ["GET", "POST"],
-    credentials: true
-  }
+  cors: socketCorsOptions
 });
 
 const PORT = process.env.PORT || 8080;
