@@ -3,7 +3,7 @@ const axios = require('axios');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const isProduction = process.env.NODE_ENV === 'production';
-const MOVIE_API_URL = process.env.MOVIE_API_URL || (isProduction ? 'https://server-nextjs-film.onrender.com/api' : 'http://localhost:3001/api');
+const MOVIE_API_URL = process.env.MOVIE_API_URL || (isProduction ? 'https://api.entn.win/api' : 'http://localhost:3001/api');
 
 // --- In-Memory Profile Cache & Circuit Breaker ---
 // Avoids repeated remote HTTP calls on socket reconnects and shields server if auth service is down/cold.
